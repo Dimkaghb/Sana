@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { PauseReplay } from "./operations/PauseReplay";
 import type { DashboardEvent, DecisionEvidence } from "../types";
 
 const headings = {
@@ -36,6 +37,7 @@ function EvidenceCard({
           ))}
         </dl>
       )}
+      {item.id === "cadence" && <PauseReplay item={item} />}
     </article>
   );
 }
@@ -43,9 +45,11 @@ function EvidenceCard({
 export function DecisionExplanation({
   event,
   preview,
+  compact = false,
 }: {
   event: DashboardEvent;
   preview: boolean;
+  compact?: boolean;
 }) {
   const explanation = event.decision_explanation;
   const id = useId();
@@ -69,7 +73,7 @@ export function DecisionExplanation({
         </h3>
         {explanation && <small>Policy {explanation.policy_version}</small>}
       </div>
-      <h4>{headings[event.decision]}</h4>
+      {!compact && <h4>{headings[event.decision]}</h4>}
       {(preview || mockIdentity) && (
         <p className="decision-source">
           {preview ? "Synthetic scenario" : "Simulated identity evidence"}
@@ -82,7 +86,7 @@ export function DecisionExplanation({
               <li key={reason.code}>
                 <strong>{reason.title}</strong>
                 <p>{reason.detail}</p>
-                {!!reason.evidence_ids?.length && (
+                {!compact && !!reason.evidence_ids?.length && (
                   <div className="decision-links">
                     <span>Evidence</span>
                     {reason.evidence_ids.map((key) => {
@@ -107,7 +111,7 @@ export function DecisionExplanation({
               <h4>Evidence for this decision</h4>
               {decisive.map((item) => (
                 <EvidenceCard
-                  key={item.id}
+                  key={`${event.session_id}:${item.id}`}
                   item={item}
                   target={anchor(item.id)}
                 />
@@ -119,7 +123,7 @@ export function DecisionExplanation({
               <summary>Other measurements and coverage</summary>
               {supporting.map((item) => (
                 <EvidenceCard
-                  key={item.id}
+                  key={`${event.session_id}:${item.id}`}
                   item={item}
                   target={anchor(item.id)}
                 />
@@ -127,11 +131,13 @@ export function DecisionExplanation({
             </details>
           )}
           {observations.length > 0 ? (
-            <p className="decision-source">
-              Cosine similarity measures behavioral likeness between profiles.
-              The policy combines those results with the recorded touch, timing
-              and transfer evidence.
-            </p>
+            !compact && (
+              <p className="decision-source">
+                Cosine similarity measures behavioral likeness between profiles.
+                The policy combines those results with the recorded touch,
+                timing and transfer evidence.
+              </p>
+            )
           ) : (
             <p className="decision-source">
               This case was scored before detailed evidence was captured. The

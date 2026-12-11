@@ -271,34 +271,8 @@ test("population map separates overlapping sessions and supports keyboard explor
   await flat.getByRole("button", { name: "Inspect 5 overlapping sessions" }).press("Enter");
   await expect(page.getByRole("heading", { name: "Overlapping sessions" })).toBeVisible();
   await page.getByRole("button", { name: "Return to group overview" }).click();
-  await page.getByRole("button", { name: "3D view" }).click();
-  const plot = page.getByRole("group", { name: "Behavioral similarity plot" });
-  await expect(plot.getByRole("button")).toHaveCount(2);
-  const group = plot.getByRole("button", {
-    name: "Explore Group 1, 5 sessions",
-  });
-  const initial = await group.getAttribute("transform");
-  await plot.press("ArrowRight");
-  await expect(group).not.toHaveAttribute("transform", initial!);
-  await page.getByRole("button", { name: "Reset view" }).click();
-  await expect(group).toHaveAttribute("transform", initial!);
-  await plot.press("w");
-  await expect(group).not.toHaveAttribute("transform", initial!);
-  await page.getByRole("button", { name: "Reset view" }).click();
-  await group.press("Enter");
-
-  const stack = plot.getByRole("button", {
-    name: "Inspect 2 overlapping sessions",
-  });
-  await stack.press("Enter");
-  const browser = page.getByRole("complementary", {
-    name: "Behavior groups and sessions",
-  });
-  await expect(
-    browser.getByRole("heading", { name: "Overlapping sessions" }),
-  ).toBeVisible();
-  await expect(browser.getByRole("listitem")).toHaveCount(2);
-  await page.getByRole("button", { name: "Return to group overview" }).click();
+  await expect(page.getByRole("button", { name: "3D view" })).toHaveCount(0);
+  const browser=page.getByRole("complementary",{ name: "Behavior groups and sessions" });
   await browser.getByRole("button", { name: "Group 1 5 sessions" }).click();
   await page.getByRole("button", { name: "Normal 1" }).click();
   await expect(browser.getByRole("listitem")).toHaveCount(1);
@@ -704,6 +678,7 @@ test("analyst X-Ray renders live frames, ends cleanly, and labels fixture replay
     ended = () => socket.send(JSON.stringify({ type: "XRAY_ENDED" }));
   });
   await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Signal windows" }).click();
   const panel = page.getByRole("region", { name: "Telemetry X-Ray" });
   await panel.getByRole("button", { name: "Show live signals" }).click();
   await expect(panel.getByText("Receiving live phone signals")).toBeVisible();
@@ -816,6 +791,7 @@ test("ring freeze requires confirmation and refreshes protected KZT", async ({
     return route.fulfill({ json: { status: "confirmed" } });
   });
   await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Population map" }).click();
   const panel = page.getByRole("region", { name: "Suspected mule rings" });
   await expect(panel.getByText("Operator Cluster #1")).toBeVisible();
   await expect(
@@ -860,4 +836,133 @@ test("expanded population map retains group selection and opens the session doss
     page.getByText("OPERATOR DOSSIER", { exact: true }),
   ).toBeVisible();
   await expect(map).toHaveCount(0);
+});
+
+test("review workspace puts the explanation on the projector and follows a case on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/dashboard?mode=fixtures");
+  await expect(
+    page.getByRole("heading", { name: "Why SANA flagged this" }),
+  ).toBeInViewport();
+  await expect(
+    page
+      .getByRole("region", { name: "Monitored sessions" })
+      .locator(".sr-only"),
+  ).toHaveText("7");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("button", { name: /Tap evidence triggered a hold/ })
+    .click();
+  await expect(
+    page.getByRole("region", { name: "Selected transfer evidence" }),
+  ).toBeFocused();
+  await page.getByRole("link", { name: "Back to queue" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Transfer queue" }),
+  ).toBeInViewport();
+});
+
+test("evidence arrows select adjacent cases and stay inside the active filter", async ({ page }) => {
+  await page.goto("/dashboard?mode=fixtures");
+  const pager = page.getByRole("group", { name: "Navigate filtered cases" });
+  const prev = pager.getByRole("button", { name: "Previous case" });
+  const next = pager.getByRole("button", { name: "Next case" });
+  const cases = page.locator(".ledger .case-select");
+  await expect(prev).toBeDisabled();
+  await next.click();
+  await expect(cases.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(pager).toContainText("2 / 7");
+  await prev.click();
+  await expect(cases.first()).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("Filter decisions").selectOption("STEALTH_HOLD");
+  await expect(pager).toContainText("1 / 1");
+  await expect(prev).toBeDisabled();
+  await expect(next).toBeDisabled();
+});
+
+test("cadence replay follows both saved pauses, resets on case change and respects reduced motion", async ({page})=>{
+  await page.goto('/dashboard?mode=fixtures');
+  const panel=page.getByRole('region',{name:'Selected transfer evidence'});
+  const replay=panel.getByRole('button',{name:'Replay pauses'});
+  const groups=panel.locator('.pause-sequence [data-shown="true"]');
+  await page.clock.install();
+  await replay.click();
+  await expect(groups).toHaveCount(1);
+  await page.clock.fastForward(1100);
+  await expect(groups).toHaveCount(2);
+  await page.clock.fastForward(1100);
+  await expect(groups).toHaveCount(3);
+  await replay.click();
+  await panel.getByRole('button',{name:'Stop replay'}).click();
+  await expect(groups).toHaveCount(0);
+  await replay.click();
+  await panel.getByRole('button',{name:'Next case'}).click();
+  await expect(replay).toHaveCount(0);
+  await panel.getByRole('button',{name:'Previous case'}).click();
+  await expect(groups).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await replay.click();
+  await expect(groups).toHaveCount(3);
+});
+
+test("signal graphs follow queue filters and leave gaps for unavailable scores", async ({ page }) => {
+  await page.goto('/dashboard?mode=fixtures');
+  const card = page.getByRole('region', {name:'Signal profiles'});
+  await expect(card.getByRole('button')).toHaveCount(7);
+  await card.getByRole('button').nth(1).click();
+  await expect(page.locator('.ledger .case-select').nth(1)).toHaveAttribute('aria-pressed','true');
+  await page.getByLabel('Filter decisions').selectOption('STEP_UP_LIVENESS');
+  await expect(card.getByRole('button')).toHaveCount(1);
+  await expect(card.getByRole('button')).toHaveAccessibleName(/Touch: unavailable/);
+  await expect(card.getByRole('img',{name:/Signal dial, scores out of 100/})).toHaveAccessibleName(/Touch: unavailable, Coercion: 0, Identity: unavailable/);
+  await expect(card.locator('.sg-path[data-active=true] circle')).toHaveCount(1);
+  await expect(card.locator('.sg-path[data-active=true] line')).toHaveCount(0);
+});
+
+test("map case shortcut highlights only the saved evidence position and opens the matching dossier", async ({page})=>{
+  await page.goto('/dashboard/map?mode=fixtures');
+  await page.getByRole('button',{name:'Show linked-account case'}).click();
+  const panel=page.getByRole('complementary',{name:'Behavior groups and sessions'});
+  await expect(panel.getByText('0.930',{exact:true})).toBeVisible();
+  await expect(panel.getByRole('listitem')).toHaveCount(3);
+  await expect(panel.getByText(/marker shares coordinates/)).toBeVisible();
+  await expect(page.locator('.map-evidence-pin')).toHaveCount(1);
+  await panel.getByRole('button',{name:'Open evidence'}).click();
+  const dossier=page.getByRole('dialog');
+  await expect(dossier.getByRole('heading',{name:'op_demo_ring'})).toBeVisible();
+  await expect(dossier.getByText('Similar behavior across accounts',{exact:true})).toBeVisible();
+});
+
+test("density terrain uses filtered sessions, rotates, resets and opens on a narrow screen", async ({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/dashboard/map?mode=fixtures');
+  await page.getByRole('button',{name:'Density surface',exact:true}).click();
+  const plot=page.getByRole('img',{name:/Relative session density/});
+  await expect(page.getByText('6 visible sessions')).toBeVisible();
+  await expect(page.getByText(/UMAP arranges transfer sessions/)).toBeVisible();
+  await page.getByText('How to read this map', {exact:true}).click();
+  await expect(page.getByText(/Uniform Manifold Approximation and Projection/)).toBeVisible();
+  await expect(page.getByText(/overlapping bumps form peaks/)).toBeVisible();
+  // Compare the drawing at display scale, not exact PNG bytes (canvas backends
+  // can rasterize antialiased edges differently after readback).
+  const sample = () => plot.evaluate(el=>{
+    const thumb=document.createElement('canvas');thumb.width=96;thumb.height=64;
+    const ctx=thumb.getContext('2d')!;ctx.drawImage(el as HTMLCanvasElement,0,0,96,64);
+    return Array.from(ctx.getImageData(0,0,96,64).data);
+  });
+  await expect.poll(async()=>(await sample()).some(v=>v!==0)).toBe(true);
+  const start=await sample();
+  const difference=async()=>(await sample()).reduce((a,v,i)=>a+Math.abs(v-start[i]),0)/start.length;
+  await plot.press('ArrowRight'); await expect.poll(difference).toBeGreaterThan(2);
+  await plot.press('Home'); await expect.poll(difference).toBeLessThan(1);
+  await page.getByRole('button',{name:'Contours',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Contours',exact:true})).toHaveAttribute('aria-pressed','false');
+  await expect.poll(difference).toBeGreaterThan(.04);
+  await page.getByRole('button',{name:'Normal 1',exact:true}).click();
+  await expect(page.getByText('1 visible session',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Expand',exact:true}).click();
+  await expect(page.getByRole('dialog').getByRole('img',{name:/Relative session density/})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

@@ -179,3 +179,17 @@ Verified the workflow against the isolated live identity service. The check esta
 3. Test publication before the transfer submits, subscription scope, absent telemetry, teardown on completion, and gesture and cadence rendering. Rehearse handheld and tabletop conditions separately on physical phones.
 
 The production build, 21 shared tests, 24 backend tests, and 17 browser tests passed. A separate rehearsal used authenticated phone and analyst browser sessions and Chromium's virtual motion sensors. The analyst received all three signal types before submission and saw the stream end when the phone closed. The stored transfer count stayed unchanged. Handheld and tabletop pickup still need verification on physical phones.
+
+## Final-round analyst workspace
+
+The transfer queue and selected decision now precede the secondary investigation panels. BoardUI stat cards and Bencho read-only digit strips use existing metrics, without demo trends. At 1366 × 768 the fixture decision explanation began at 458 px, compared with 1055 px before the change. The compiled preview made no external requests and fit the tested 390, 768, 1024 and 1366 px viewports without document overflow. The production build and all 19 browser tests passed, including mobile case selection and projector visibility. Venue projector legibility and physical handset testing remain pending.
+
+The reference-based redesign adds a floating workspace rail, light-first chart cards, account lookup and clickable decision shares. The recent-feed chart denominators are separate from database-wide session and held-value KPIs. Checked the served build at 1512, 1366, 900 and 390 px without document overflow. At 1366 × 768 the first case explanation began at 614 px. Filtering to the single Silent Duress fixture, opening the account directory with a prefix, switching themes and the 19 browser tests passed.
+
+The simplified stage dashboard now leads with two totals, a compact decision mix and the selected transfer's evidence. Telemetry X-Ray and linked account review remain on the signal and map pages; secondary measurements and demo controls expand on demand. The production build and 19 browser tests passed, including X-Ray and ring actions through the sidebar.
+
+## Population investigation and density terrain
+
+The 2D map remains the entry point. A persisted linked-account match now opens an evidence inspector with the recorded cosine score and account IDs; only the evidence position is marked and shared coordinates are disclosed. The additional 3D surface uses a 32×32 mesh with Gaussian-smoothed density on the current page’s UMAP plane, normalized to the visible field’s peak. It does not infer new matches or reinterpret PC3 as density. The production build and all 24 browser tests passed. The local service rendered 152 points on the terrain and responded to pointer rotation. Physical handset gestures and venue projector legibility remain untested.
+
+The standalone PCA group viewer was retired from the analyst UI; existing population payloads remain compatible. The density atlas replaces the initial mesh with a 52×52 shaded relief, geometric contours at 10% of the visible peak, and a peak marker. The renderer draws locally on demand. The production build and all 24 browser tests passed, including contour switching, rotation/reset, narrow-screen expansion and linked-account evidence drilldown. A preview was captured from the local service with 152 visible sessions. Venue projector color and physical phone gesture handling remain field checks.

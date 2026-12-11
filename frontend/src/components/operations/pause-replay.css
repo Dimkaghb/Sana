@@ -1,0 +1,41 @@
+.pause-replay {
+  margin-top: 10px;
+}
+.pause-replay button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pause-replay button:hover {
+  background: var(--tint);
+}
+.pause-sequence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 0 2px;
+}
+.pause-sequence span {
+  display: inline-flex;
+  gap: 3px;
+}
+.pause-sequence i {
+  height: 18px;
+  width: 5px;
+  border-radius: 3px;
+  background: var(--border);
+}
+.pause-sequence [data-shown="true"] i {
+  background: var(--accent);
+}
+.pause-replay small {
+  font-size: 11px;
+  color: var(--muted);
+}

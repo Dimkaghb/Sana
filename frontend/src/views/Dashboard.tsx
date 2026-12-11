@@ -5,7 +5,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "../components/ui/collapsible";
-import { Card } from "../components/ui/card";
+import { ReviewOverview } from "../components/operations/ReviewOverview";
+import { SignalGraphs } from "../components/operations/SignalGraphs";
+import { StatCard } from "../components/operations/StatCard";
+import "../components/operations/workspace.css";
 import { Badge } from "../components/ui/badge";
 import {
   Table,
@@ -26,6 +29,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   UsersRound,
+  ChevronLeft,
   ChevronRight,
   LogOut,
   ArrowDownToLine,
@@ -38,19 +42,18 @@ import {
   Layers3,
   ListFilter,
   LockKeyhole,
-  Monitor,
+  FolderSearch,
   Network,
-  Radio,
   ShieldCheck,
   Smartphone,
-  Timer,
+  Search,
   X,
   Zap,
 } from "lucide-react";
 import { DecisionExplanation } from "../components/DecisionExplanation";
 import { FraudRings } from "../components/FraudRings";
 import { AccountDirectory } from "../components/AccountDirectory";
-import { ActivityChart, Signals } from "../components/Signals";
+import { Signals } from "../components/Signals";
 import { TelemetryXRay } from "../components/TelemetryXRay";
 import { Theme } from "../components/Theme";
 import { signOut } from "../components/WorkspaceAccess";
@@ -216,14 +219,17 @@ export function Dashboard({ alias }: { alias?: string }) {
     STEP_UP_LIVENESS: 1,
     SUCCESS: 2,
   };
-  const visible = events
-    .filter(
-      (e) =>
-        (!accountFilter || e.account_id === accountFilter) &&
-        (range === "all" || e.decision === range),
-    )
+  const scoped = events.filter(
+    (e) => !accountFilter || e.account_id === accountFilter,
+  );
+  const visible = scoped
+    .filter((e) => range === "all" || e.decision === range)
     .sort((a, b) => priority[a.decision] - priority[b.decision]);
-  const current = visible.find((e) => e.session_id === selected) || visible[0];
+  const caseIndex = Math.max(
+    0,
+    visible.findIndex((e) => e.session_id === selected),
+  );
+  const current = visible[caseIndex];
   const active = data?.active_sessions || [];
   const liveTarget = active.includes(target) ? target : active[0];
   const selectedEvent = events.find((e) => e.session_id === dot?.session_id);
@@ -312,6 +318,11 @@ export function Dashboard({ alias }: { alias?: string }) {
       setWorking(false);
     }
   }
+  function selectCase(id: string) {
+    setSelected(id);
+    if (window.matchMedia("(max-width: 900px)").matches)
+      document.getElementById("case-evidence")?.focus();
+  }
   function inspect(e: DashboardEvent) {
     setSelected(e.session_id);
     const projection = data?.population_map?.points.find(
@@ -334,40 +345,37 @@ export function Dashboard({ alias }: { alias?: string }) {
       label: "Monitored sessions",
       value: data?.kpis.sessions,
       unit: "",
-      sub: "Scored transfers",
+      sub: "All scored transfers",
       color: "mint",
     },
     {
       icon: Coins,
       label: "Held transfer value",
-      value: preview ? undefined : data?.kpis.held_amount_kzt,
+      value: data?.kpis.held_amount_kzt,
       unit: "₸",
-      sub: "Simulated reservations",
+      sub: "Simulated transfers on hold",
       color: "sand",
-    },
-    {
-      icon: Network,
-      label: "Dropper rings",
-      value: data?.kpis.ring_count,
-      unit: "",
-      sub: "Linked operators",
-      color: "violet",
-    },
-    {
-      icon: Timer,
-      label: "Mean inference",
-      value: data?.kpis.average_inference_ms,
-      unit: "ms",
-      sub: "ML service latency",
-      color: "blue",
     },
   ];
   return (
-    <div className="console">
+    <div className="console operations-workspace">
       <aside className="workrail">
         <a className="rail-brand" href={"/dashboard" + location.search}>
           <Brand />
         </a>
+        <form className="op-lookup" action="/dashboard/accounts" role="search">
+          <Search size={15} />
+          <input
+            name="q"
+            aria-label="Find account by alias"
+            placeholder="Find account…"
+            autoComplete="off"
+          />
+          {preview && <input type="hidden" name="mode" value="fixtures" />}
+          <button type="submit" aria-label="Search accounts">
+            ↵
+          </button>
+        </form>
         <nav aria-label="Investigation views">
           {views.map(([path, title, Icon]) => (
             <Button
@@ -383,20 +391,27 @@ export function Dashboard({ alias }: { alias?: string }) {
             >
               <Icon size={17} />
               {title}
+              {path === "queue" && data && (
+                <small className="op-nav-count">{data.kpis.sessions}</small>
+              )}
             </Button>
           ))}
         </nav>
         <div className="rail-foot">
           <Fingerprint />
-          <span>Identity workspace</span>
+          <div>
+            <strong>Analyst workspace</strong>
+            <span>SANA Shield · Risk desk</span>
+          </div>
         </div>
       </aside>
       <header className="topbar">
         <div className="crumb">
-          Workspace <ChevronRight size={14} />{" "}
+          <i className="op-avatar">S</i> SANA team <ChevronRight size={14} />{" "}
+          Analyst <ChevronRight size={14} />{" "}
           <b>{views.find((v) => v[0] === view)?.[1]}</b>
         </div>
-        <div className="env">
+        <div className="env" data-state={preview ? "preview" : status}>
           <i />
           {preview ? "Fixture preview" : status}
         </div>
@@ -405,7 +420,7 @@ export function Dashboard({ alias }: { alias?: string }) {
           <a href={preview ? "/mobile?mode=fixtures" : "/mobile"}>
             <Smartphone size={16} /> Mobile
           </a>
-          <a href="/guardian">
+          <a href={preview ? "/guardian?mode=fixtures" : "/guardian"}>
             <ShieldCheck size={16} /> Guardian
           </a>
           {alias ? (
@@ -444,56 +459,64 @@ export function Dashboard({ alias }: { alias?: string }) {
                     ? "Signal windows"
                     : "Account directory"}
             </h1>
+            <p className="op-intro">
+              {view === "queue"
+                ? "Review transfer decisions and the evidence behind each one."
+                : view === "map"
+                  ? "Explore similar sessions and review linked accounts."
+                  : view === "signals"
+                    ? "Watch Telemetry X-Ray or inspect a recorded session."
+                    : "Find an account and review its transfer history."}
+            </p>
           </div>
-          <Label className="source">
-            <Layers3 size={15} />
-            <NativeSelect
-              aria-label="Data source"
-              value={preview ? "fixtures" : "live"}
-              onChange={(e) => {
-                const url = new URL(location.href);
-                if (e.target.value === "fixtures")
-                  url.searchParams.set("mode", "fixtures");
-                else url.searchParams.delete("mode");
-                location.assign(url);
-              }}
-            >
-              <NativeSelectOption value="live">Service feed</NativeSelectOption>
-              <NativeSelectOption value="fixtures">
-                Fixture preview
-              </NativeSelectOption>
-            </NativeSelect>
-          </Label>
+          <div className="op-actions">
+            <Label className="source">
+              <Layers3 size={15} />
+              <NativeSelect
+                aria-label="Data source"
+                value={preview ? "fixtures" : "live"}
+                onChange={(e) => {
+                  const url = new URL(location.href);
+                  if (e.target.value === "fixtures")
+                    url.searchParams.set("mode", "fixtures");
+                  else url.searchParams.delete("mode");
+                  location.assign(url);
+                }}
+              >
+                <NativeSelectOption value="live">
+                  Service feed
+                </NativeSelectOption>
+                <NativeSelectOption value="fixtures">
+                  Fixture preview
+                </NativeSelectOption>
+              </NativeSelect>
+            </Label>
+            {view === "queue" && (
+              <Button
+                className="op-primary"
+                disabled={!current}
+                onClick={() => current && inspect(current)}
+              >
+                <FolderSearch size={16} /> Review case
+              </Button>
+            )}
+          </div>
         </div>
         {view === "queue" && (
-          <div className="metrics">
-            {metrics.map(({ icon: Icon, label, value, unit, sub, color }) => (
-              <Card className="metric" key={label}>
-                <div>
-                  <span>{label}</span>
-                  <i className={color}>
-                    <Icon size={17} />
-                  </i>
-                </div>
-                <strong>
-                  {value == null ? "—" : money(value)} <small>{unit}</small>
-                </strong>
-                <footer>{sub}</footer>
-              </Card>
+          <div className="op-metrics">
+            {metrics.map((metric) => (
+              <StatCard key={metric.label} {...metric} />
             ))}
+            <ReviewOverview
+              events={scoped}
+              ready={!!data}
+              range={range}
+              onFilter={setRange}
+            />
           </div>
         )}
-        {view === "queue" && <ActivityChart events={events} />}
-        {(view === "queue" || view === "signals") && (
+        {view === "signals" && (
           <TelemetryXRay active={active} events={events} preview={preview} />
-        )}
-        {view === "queue" && !!data?.rings?.length && (
-          <FraudRings
-            rings={data.rings}
-            preview={preview}
-            token={token}
-            refresh={refresh}
-          />
         )}
         {view === "map" ? (
           <>
@@ -550,103 +573,119 @@ export function Dashboard({ alias }: { alias?: string }) {
         ) : view === "accounts" ? (
           <AccountDirectory events={events} preview={preview} />
         ) : (
-          <div className="analysis-grid review-grid">
-            {" "}
-            <section className="panel ledger">
-              <header className="panel-head">
-                <div>
-                  <h2>Transfer queue</h2>
-                  {accountFilter && (
-                    <Button
-                      onClick={() => {
-                        setAccountFilter("");
-                        const url = new URL(location.href);
-                        url.searchParams.delete("account");
-                        history.replaceState(null, "", url);
-                      }}
-                    >
-                      {accountFilter} ×
-                    </Button>
-                  )}
-                </div>
-                <NativeSelect
-                  aria-label="Filter decisions"
-                  value={range}
-                  onChange={(e) => setRange(e.target.value)}
-                >
-                  <NativeSelectOption value="all">
-                    All decisions
-                  </NativeSelectOption>
-                  {Object.entries(decisionLabel).map(([k, v]) => (
-                    <NativeSelectOption key={k} value={k}>
-                      {v}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </header>
-              <div className="table-scroll">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Time · local</TableHead>
-                      <TableHead>Account</TableHead>
-
-                      <TableHead>Risk</TableHead>
-                      <TableHead>Decision</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visible.map((e) => (
-                      <TableRow
-                        key={e.session_id}
-                        className={
-                          current?.session_id === e.session_id ? "chosen" : ""
-                        }
+          <div id="review" className="analysis-grid review-grid">
+            <div className="op-queue-column">
+              <section className="panel ledger">
+                <header className="panel-head">
+                  <div>
+                    <h2>Transfer queue</h2>
+                    {accountFilter && (
+                      <Button
+                        onClick={() => {
+                          setAccountFilter("");
+                          const url = new URL(location.href);
+                          url.searchParams.delete("account");
+                          history.replaceState(null, "", url);
+                        }}
                       >
-                        <TableCell>{time(e.timestamp)}</TableCell>
-                        <TableCell>
-                          <Button
-                            className="case-select"
-                            aria-pressed={current?.session_id === e.session_id}
-                            onClick={() => setSelected(e.session_id)}
-                          >
-                            {e.account_label}
-                            <small>
-                              {e.decision_explanation?.reasons[0]?.title ||
-                                e.flags.find((f) => f.severity !== "INFO")
-                                  ?.title ||
-                                e.session_id}
-                            </small>
-                          </Button>
-                        </TableCell>
-
-                        <TableCell>{e.overall_risk_score ?? "—"}</TableCell>
-                        <TableCell>
-                          <Badge className={"badge " + e.decision}>
-                            {decisionLabel[e.decision]}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            aria-label={"Inspect " + e.session_id}
-                            onClick={() => inspect(e)}
-                          >
-                            <ArrowUpRight size={16} />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
+                        {accountFilter} ×
+                      </Button>
+                    )}
+                  </div>
+                  <NativeSelect
+                    aria-label="Filter decisions"
+                    value={range}
+                    onChange={(e) => setRange(e.target.value)}
+                  >
+                    <NativeSelectOption value="all">
+                      All decisions
+                    </NativeSelectOption>
+                    {Object.entries(decisionLabel).map(([k, v]) => (
+                      <NativeSelectOption key={k} value={k}>
+                        {v}
+                      </NativeSelectOption>
                     ))}
-                  </TableBody>
-                </Table>
-              </div>
-              {!visible.length && (
-                <div className="empty-row">
-                  <CircleDot size={17} /> No matching sessions
+                  </NativeSelect>
+                </header>
+                <div className="table-scroll">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Time · local</TableHead>
+                        <TableHead>Account</TableHead>
+
+                        <TableHead>Risk</TableHead>
+                        <TableHead>Decision</TableHead>
+                        <TableHead />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {visible.map((e) => (
+                        <TableRow
+                          key={e.session_id}
+                          className={
+                            current?.session_id === e.session_id ? "chosen" : ""
+                          }
+                        >
+                          <TableCell>{time(e.timestamp)}</TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              className="case-select"
+                              aria-pressed={
+                                current?.session_id === e.session_id
+                              }
+                              onClick={() => selectCase(e.session_id)}
+                            >
+                              {e.account_label}
+                              <small>
+                                {e.decision_explanation?.reasons[0]?.title ||
+                                  e.flags.find((f) => f.severity !== "INFO")
+                                    ?.title ||
+                                  e.session_id}
+                              </small>
+                            </Button>
+                          </TableCell>
+
+                          <TableCell>{e.overall_risk_score ?? "—"}</TableCell>
+                          <TableCell>
+                            <Badge className={"badge " + e.decision}>
+                              {decisionLabel[e.decision]}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={"Inspect " + e.session_id}
+                              onClick={() => inspect(e)}
+                            >
+                              <ArrowUpRight size={16} />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
                 </div>
-              )}
-            </section>
-            <section className="panel signal">
+                {!visible.length && (
+                  <div className="empty-row">
+                    <CircleDot size={17} /> No matching sessions
+                  </div>
+                )}
+              </section>
+              <SignalGraphs
+                events={visible}
+                selected={current?.session_id}
+                onSelect={selectCase}
+              />
+            </div>
+            <section
+              className="panel signal"
+              id="case-evidence"
+              tabIndex={-1}
+              aria-label="Selected transfer evidence"
+            >
               <header className="panel-head">
                 <div>
                   <h2>Transfer evidence</h2>
@@ -654,44 +693,88 @@ export function Dashboard({ alias }: { alias?: string }) {
                     {current?.account_label || "No transfer selected"}
                   </p>
                 </div>
-                <Activity size={20} />
+                <a className="op-back" href="#review">
+                  Back to queue
+                </a>
+                {current && (
+                  <div
+                    className="case-pager"
+                    role="group"
+                    aria-label="Navigate filtered cases"
+                  >
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Previous case"
+                      disabled={caseIndex === 0}
+                      onClick={() =>
+                        setSelected(visible[caseIndex - 1].session_id)
+                      }
+                    >
+                      <ChevronLeft />
+                    </Button>
+                    <span aria-live="polite">
+                      {caseIndex + 1} / {visible.length}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Next case"
+                      disabled={caseIndex === visible.length - 1}
+                      onClick={() =>
+                        setSelected(visible[caseIndex + 1].session_id)
+                      }
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </div>
+                )}
               </header>
               <div className="signal-body">
                 {current && (
-                  <DecisionExplanation event={current} preview={preview} />
+                  <DecisionExplanation
+                    compact
+                    event={current}
+                    preview={preview}
+                  />
                 )}
-                <div className="score-head">
-                  <span>Highest component score</span>
-                  <strong>
-                    {current?.overall_risk_score ?? "—"}
-                    <small>/100</small>
-                  </strong>
-                </div>
-                {(
-                  [
-                    ["anti_rat_physics_risk", "Touch physics"],
-                    ["coercion_stress_risk", "Coercion signals"],
-                    ["operator_mismatch_risk", "Operator mismatch"],
-                  ] as const
-                ).map(([key, label]) => {
-                  const score = current?.scores[key];
-                  return (
-                    <div className="bar" key={key}>
-                      <div>
-                        <span>{label}</span>
-                        <b>{score ?? "Unavailable"}</b>
-                      </div>
-                      <i>
-                        <b
-                          style={{
-                            width: (score ?? 0) + "%",
-                          }}
-                        />
-                      </i>
+                {current && (
+                  <details key={current.session_id} className="op-details">
+                    <summary>Component scores and waveform</summary>{" "}
+                    <div className="score-head">
+                      <span>Highest component score</span>
+                      <strong>
+                        {current?.overall_risk_score ?? "—"}
+                        <small>/100</small>
+                      </strong>
                     </div>
-                  );
-                })}
-                <Waveform event={current} />
+                    {(
+                      [
+                        ["anti_rat_physics_risk", "Touch physics"],
+                        ["coercion_stress_risk", "Coercion signals"],
+                        ["operator_mismatch_risk", "Operator mismatch"],
+                      ] as const
+                    ).map(([key, label]) => {
+                      const score = current?.scores[key];
+                      return (
+                        <div className="bar" key={key}>
+                          <div>
+                            <span>{label}</span>
+                            <b>{score ?? "Unavailable"}</b>
+                          </div>
+                          <i>
+                            <b
+                              style={{
+                                width: (score ?? 0) + "%",
+                              }}
+                            />
+                          </i>
+                        </div>
+                      );
+                    })}
+                    <Waveform event={current} />
+                  </details>
+                )}
                 {current && (
                   <>
                     {!current.decision_explanation?.evidence && (
@@ -714,85 +797,51 @@ export function Dashboard({ alias }: { alias?: string }) {
             </section>
           </div>
         )}
-        {view === "queue" &&
-          events.some((e) => e.flags.some((f) => f.severity !== "INFO")) && (
-            <section className="panel alerts">
-              <header className="panel-head">
-                <div>
-                  <h2>Recent alerts</h2>
-                </div>
-                <Radio size={19} />
-              </header>
-              <div>
-                {events
-                  .flatMap((e) =>
-                    e.flags
-                      .filter((f) => f.severity !== "INFO")
-                      .map((f) => (
-                        <Button
-                          key={e.session_id + f.code}
-                          onClick={() => inspect(e)}
-                        >
-                          <span className="alert-mark" />
-                          <span>
-                            <strong>{f.title}</strong>
-                            <small>
-                              {e.account_label} · {time(e.timestamp)}
-                            </small>
-                          </span>
-                          <ArrowUpRight size={14} />
-                        </Button>
-                      )),
-                  )
-                  .slice(0, 6)}
-              </div>
-            </section>
-          )}
         {view === "queue" && (
-          <section className="toolbar">
-            <span>
-              <Monitor size={17} /> Demo controls
-            </span>
-            <a href={preview ? "/guardian?mode=fixtures" : "/guardian"}>
-              {preview ? "Preview Guardian" : "Open Guardian"}
-            </a>
-            {preview && (
-              <Button
-                onClick={() => {
-                  setRange("all");
-                  setSelected(undefined);
-                  close();
-                  setNotice("Fixture preview reset.");
-                }}
-              >
-                Reset preview
-              </Button>
-            )}
-            <NativeSelect
-              aria-label="Active mobile session"
-              value={liveTarget || ""}
-              onChange={(e) => setTarget(e.target.value)}
-            >
-              {!active.length && (
-                <NativeSelectOption value="">
-                  No mobile session connected
-                </NativeSelectOption>
+          <details className="op-demo-tools">
+            <summary>Demo controls</summary>
+            <section className="toolbar">
+              <a href={preview ? "/guardian?mode=fixtures" : "/guardian"}>
+                {preview ? "Preview Guardian" : "Open Guardian"}
+              </a>
+              {preview && (
+                <Button
+                  onClick={() => {
+                    setRange("all");
+                    setSelected(undefined);
+                    close();
+                    setNotice("Fixture preview reset.");
+                  }}
+                >
+                  Reset preview
+                </Button>
               )}
-              {active.map((s) => (
-                <NativeSelectOption key={s}>{s}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <Button
-              disabled={preview || working || !liveTarget}
-              onClick={() =>
-                void action("/api/v1/demo/inject-rat-click", {
-                  session_id: liveTarget,
-                })
-              }
-            >
-              <Zap size={15} /> Simulate remote click
-            </Button>
-          </section>
+              <NativeSelect
+                aria-label="Active mobile session"
+                value={liveTarget || ""}
+                onChange={(e) => setTarget(e.target.value)}
+              >
+                {!active.length && (
+                  <NativeSelectOption value="">
+                    No mobile session connected
+                  </NativeSelectOption>
+                )}
+                {active.map((s) => (
+                  <NativeSelectOption key={s}>{s}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <Button
+                disabled={preview || working || !liveTarget}
+                onClick={() =>
+                  void action("/api/v1/demo/inject-rat-click", {
+                    session_id: liveTarget,
+                  })
+                }
+              >
+                <Zap size={15} /> Simulate remote click
+              </Button>
+            </section>
+          </details>
         )}
         {notice && (
           <p role="status" className="notice">

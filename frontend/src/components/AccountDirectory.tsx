@@ -14,7 +14,9 @@ export function AccountDirectory({
   events: DashboardEvent[];
   preview: boolean;
 }) {
-  const [prefix, setPrefix] = useState("");
+  const [prefix, setPrefix] = useState(
+    new URLSearchParams(location.search).get("q") || "",
+  );
   const [cursors, setCursors] = useState([""]);
   const [page, setPage] = useState<Page>();
   const [failed, setFailed] = useState(false);
@@ -70,6 +72,7 @@ export function AccountDirectory({
       </header>
       {page?.accounts.map((row) => {
         const q = new URLSearchParams(location.search);
+        q.delete("q");
         q.set("account", row.account_id);
         return (
           <Button asChild variant="ghost" key={row.account_id}>

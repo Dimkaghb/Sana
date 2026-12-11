@@ -6,6 +6,7 @@ type Props = {
   domain: MapSession[];
   group?: number;
   highlighted?: number;
+  evidenceId?: string;
   selected?: string;
   onHighlight: (id?: number) => void;
   onGroup: (id: number) => void;
@@ -31,6 +32,7 @@ export function SimilarityPlot({
   domain,
   group,
   highlighted,
+  evidenceId,
   selected,
   onHighlight,
   onGroup,
@@ -135,6 +137,9 @@ export function SimilarityPlot({
     })
     .filter((label) => highlighted === undefined || highlighted === label.id);
 
+  const evidencePoint =
+    evidenceId &&
+    allPoints.find((p) => p.members.some((s) => s.id === evidenceId));
   return (
     <div className="similarity-field">
       <svg
@@ -207,6 +212,7 @@ export function SimilarityPlot({
                     key={s.id}
                     transform={`translate(${x} ${y})`}
                     className="similarity-point"
+                    data-context-only={!!evidenceId}
                     role={overview ? undefined : "button"}
                     tabIndex={overview ? undefined : 0}
                     aria-label={
@@ -243,27 +249,43 @@ export function SimilarityPlot({
             </g>
           );
         })}
-        {annotations.map(({ id, text, x, y, anchor }) => (
+        {evidencePoint && (
           <g
-            key={id}
-            className="similarity-annotation"
-            aria-hidden="true"
-            onMouseEnter={() => onHighlight(id)}
-            onMouseLeave={() => onHighlight(undefined)}
-            onClick={() => onGroup(id)}
+            className="map-evidence-pin"
+            transform={`translate(${evidencePoint.x},${evidencePoint.y})`}
+            pointerEvents="none"
+            aria-label="Linked-account evidence position"
           >
-            <line
-              x1={anchor.x}
-              y1={anchor.y}
-              x2={x}
-              y2={y}
-              pointerEvents="none"
-            />
-            <text x={x} y={y} dy=".34em" textAnchor="middle">
-              {text}
-            </text>
+            <circle r="11" />
+            <circle r="4" />
+            <title>
+              Evidence session
+              {evidencePoint.members.length > 1 ? " · shared coordinates" : ""}
+            </title>
           </g>
-        ))}
+        )}
+        {!evidenceId &&
+          annotations.map(({ id, text, x, y, anchor }) => (
+            <g
+              key={id}
+              className="similarity-annotation"
+              aria-hidden="true"
+              onMouseEnter={() => onHighlight(id)}
+              onMouseLeave={() => onHighlight(undefined)}
+              onClick={() => onGroup(id)}
+            >
+              <line
+                x1={anchor.x}
+                y1={anchor.y}
+                x2={x}
+                y2={y}
+                pointerEvents="none"
+              />
+              <text x={x} y={y} dy=".34em" textAnchor="middle">
+                {text}
+              </text>
+            </g>
+          ))}
       </svg>
       {!clouds.length && (
         <p className="population-empty">No sessions to plot in this view.</p>

@@ -10,6 +10,10 @@ const files = import.meta.glob<DashboardEvent>(
 export const fixtureEvents = Object.values(files).sort((a, b) =>
   b.timestamp.localeCompare(a.timestamp),
 );
+const contexts = import.meta.glob<{ amount_kzt: number }>(
+  "../../contracts/fixtures/*/telemetry.json",
+  { eager: true, import: "transfer_context" },
+);
 export const fixtureData: DashboardData = {
   events: fixtureEvents,
   ml_mode: "mock",
@@ -47,7 +51,15 @@ export const fixtureData: DashboardData = {
   },
   kpis: {
     sessions: fixtureEvents.length,
-    held_amount_kzt: 0,
+    held_amount_kzt: Object.entries(files).reduce(
+      (sum, [path, e]) =>
+        sum +
+        (e.decision === "MIRAGE_HOLD" || e.decision === "STEALTH_HOLD"
+          ? contexts[path.replace("dashboard-event.json", "telemetry.json")]
+              .amount_kzt
+          : 0),
+      0,
+    ),
     ring_count: fixtureEvents.filter((e) =>
       e.flags.some((f) => f.code === "DROPPER_RING_MATCH"),
     ).length,

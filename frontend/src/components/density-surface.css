@@ -1,0 +1,110 @@
+.density-surface {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--rail);
+  color: var(--ink);
+}
+.density-head,
+.density-deck,
+.density-key,
+.density-tools {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.density-head,
+.density-deck {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.density-head h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 570;
+  letter-spacing: -0.02em;
+}
+.density-count,
+.density-key,
+.density-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.density-count {
+  font-variant-numeric: tabular-nums;
+}
+.density-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 23vw, 365px);
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.density-canvas:active {
+  cursor: grabbing;
+}
+.density-surface :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.population-expanded .density-canvas {
+  height: clamp(260px, 48dvh, 650px);
+}
+.density-scale {
+  width: 56px;
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(
+    90deg,
+    #d7e7dd,
+    #add1bd,
+    #74b393,
+    #41916b,
+    #1d704f
+  );
+}
+.density-deck {
+  padding-block: 8px 3px;
+}
+.density-tools {
+  gap: 2px;
+}
+.density-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.density-tools button:first-child {
+  padding-inline: 8px;
+}
+.density-tools button[aria-pressed="true"] {
+  background: var(--review-selected, var(--tint));
+  color: var(--accent);
+}
+.density-tools button:hover {
+  background: var(--tint);
+  color: var(--ink);
+}
+.density-tools button:disabled {
+  opacity: 0.45;
+}
+.density-hint {
+  margin: 0;
+  padding: 2px 16px 12px;
+}
+.density-empty {
+  padding: 45px 14px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}

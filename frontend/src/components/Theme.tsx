@@ -7,7 +7,7 @@ const themeKey =
   (location.pathname.startsWith("/mobile") ? "mobile" : "console");
 const initial =
   localStorage.getItem(themeKey) ||
-  (location.pathname.startsWith("/mobile") ? "light" : "dark");
+  (location.pathname.startsWith("/guardian") ? "dark" : "light");
 document.documentElement.dataset.theme = initial;
 document
   .querySelector('meta[name="theme-color"]')

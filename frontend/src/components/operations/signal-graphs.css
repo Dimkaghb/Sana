@@ -1,0 +1,172 @@
+.signal-graphs {
+  container-type: inline-size;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 15px;
+  background: var(--slab);
+  --sg-ghost: #abbdb3;
+  --sg-touch: #1b8764;
+  --sg-cadence: #b27c28;
+  --sg-id: #8961b2;
+}
+[data-theme="dark"] .signal-graphs {
+  --sg-ghost: #687f72;
+  --sg-touch: #6dcaa4;
+  --sg-cadence: #d4ac69;
+  --sg-id: #bc9fd6;
+}
+.signal-graphs header,
+.signal-graphs h2,
+.sg-figure figcaption,
+.sg-selector,
+.sg-dial-body,
+.sg-dial-body dl div,
+.signal-graphs footer p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.signal-graphs header,
+.sg-figure figcaption,
+.sg-dial-body dl div {
+  justify-content: space-between;
+}
+.signal-graphs h2 {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.signal-graphs h2 svg {
+  color: var(--op-accent);
+}
+.signal-graphs small,
+.signal-graphs footer p,
+.sg-selector > span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.sg-plots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 8px;
+  margin-block: 12px;
+}
+.sg-figure {
+  min-width: 0;
+  background: var(--tile);
+  border-radius: 10px;
+  padding: 10px;
+  margin: 0;
+}
+.sg-figure figcaption {
+  font-size: 13px;
+  font-weight: 600;
+  flex-wrap: wrap;
+}
+.sg-figure figcaption small {
+  font-size: 10px;
+  font-weight: 450;
+}
+.sg-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sg-dial-body {
+  gap: 5px;
+}
+.sg-dial-body svg {
+  width: 50%;
+  max-width: 130px;
+}
+.sg-dial-body dl {
+  flex: 1;
+  font-size: 11px;
+}
+.sg-dial-body dl div {
+  padding: 3px 0;
+}
+.sg-dial-body dt i {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 100%;
+  background: currentColor;
+}
+.sg-dial-body dd {
+  font-weight: 600;
+}
+.sg-c0 {
+  color: var(--sg-touch);
+}
+.sg-c1 {
+  color: var(--sg-cadence);
+}
+.sg-c2 {
+  color: var(--sg-id);
+}
+.sg-ring {
+  stroke: currentColor;
+}
+.sg-track {
+  stroke: var(--line);
+}
+.sg-figure text {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.sg-grid line {
+  stroke: var(--line);
+  stroke-dasharray: 2 3;
+}
+.sg-axis line {
+  stroke: var(--line);
+}
+.sg-path {
+  fill: var(--sg-ghost);
+  stroke: var(--sg-ghost);
+  stroke-width: 1.5;
+}
+.sg-path[data-active="true"] {
+  fill: var(--op-accent);
+  stroke: var(--op-accent);
+  stroke-width: 2.75;
+}
+.sg-selector {
+  flex-wrap: wrap;
+}
+.sg-selector button {
+  min-width: 28px;
+  min-height: 27px;
+  font-size: 11px;
+  background: var(--tile);
+  border-radius: 6px;
+  color: var(--ink);
+}
+.sg-selector button[aria-pressed="true"] {
+  background: var(--op-accent);
+  color: var(--paper);
+}
+.signal-graphs footer p {
+  margin-top: 6px;
+}
+.signal-graphs footer p i {
+  height: 2px;
+  width: 13px;
+  background: var(--op-accent);
+}
+@container (max-width:420px) {
+  .sg-plots {
+    grid-template-columns: 1fr;
+  }
+  .sg-figure > svg {
+    max-height: 142px;
+  }
+  .sg-dial-body svg {
+    max-height: 85px;
+  }
+  .sg-dial-body dl {
+    max-width: 160px;
+  }
+}

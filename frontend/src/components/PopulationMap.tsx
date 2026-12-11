@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   Maximize2,
+  ScanLine,
   Minimize2,
 } from "lucide-react";
 import {
@@ -13,8 +14,8 @@ import {
 } from "../types";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { DensitySurface } from "./DensitySurface";
 import { SimilarityPlot } from "./SimilarityPlot";
-import { PopulationScene } from "./PopulationScene";
 import "./population-map.css";
 
 type Dot = NonNullable<DashboardData["population_map"]>["points"][number];
@@ -40,41 +41,6 @@ export type MapSession = Dot & {
   description?: string;
   tone: MapStatus;
 };
-
-export type MapStack = {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  sessions: MapSession[];
-};
-
-function hasPosition(session: MapSession) {
-  return (
-    session.position_3d?.length === 3 &&
-    session.position_3d.every(Number.isFinite)
-  );
-}
-
-function groupMarker(group: number, members: MapSession[]): MapStack[] {
-  const plotted = members.filter(hasPosition);
-  if (group < 0 || !plotted.length) return [];
-  const center = [0, 0, 0];
-  for (const session of plotted) {
-    session.position_3d!.forEach((value, axis) => {
-      center[axis] += value;
-    });
-  }
-  return [
-    {
-      id: String(group),
-      x: center[0] / plotted.length,
-      y: center[1] / plotted.length,
-      z: center[2] / plotted.length,
-      sessions: members,
-    },
-  ];
-}
 
 function collectSessions(data?: DashboardData) {
   const byId = new Map<string, Dot>();
@@ -146,7 +112,22 @@ export function PopulationMap({
   const [filter, setFilter] = useState<MapStatus>();
   const [group, setGroup] = useState<number>();
   const [stackId, setStackId] = useState<string>();
-  const [projection, setProjection] = useState<"2D" | "3D">("2D");
+  const [projection, setProjection] = useState<"2D" | "Surface">("2D");
+  const [caseId, setCaseId] = useState<string>();
+  const rings = data?.rings ?? [];
+  const caseRing = rings.find((r) => r.evidence_session_id === caseId);
+  const caseSession =
+    caseRing && sessions.find((s) => s.id === caseRing.evidence_session_id);
+  const caseEvent =
+    caseRing &&
+    data?.events.find((e) => e.session_id === caseRing.evidence_session_id);
+  function focusCase(id: string) {
+    setFilter(undefined);
+    openGroup();
+    setProjection("2D");
+    setCaseId(id);
+  }
+
   const [highlighted, setHighlighted] = useState<number>();
   const visible = filter
     ? sessions.filter((session) => session.tone === filter)
@@ -165,35 +146,20 @@ export function PopulationMap({
   );
   const groupSessions = group === undefined ? undefined : groups.get(group);
   const overview = !groupSessions;
-  const markers = (() => {
-    if (projection !== "3D") return [];
-    if (!groupSessions)
-      return groupRows.flatMap(([id, members]) => groupMarker(id, members));
-    const locations = new Map<string, MapStack>();
-    for (const session of groupSessions) {
-      if (!hasPosition(session)) continue;
-      const [x, y, z] = session.position_3d!;
-      const id = [x, y, z].join(",");
-      const stack = locations.get(id) ?? { id, x, y, z, sessions: [] };
-      stack.sessions.push(session);
-      locations.set(id, stack);
-    }
-    return [...locations.values()];
-  })();
   const stackSessions =
     stackId === undefined
       ? undefined
-      : projection === "3D"
-        ? markers.find((marker) => marker.id === stackId)?.sessions
-        : groupSessions?.filter((s) => [s.x, s.y].join(",") === stackId);
+      : groupSessions?.filter((s) => [s.x, s.y].join(",") === stackId);
   const groupTotal = groupRows.filter(([id]) => id >= 0).length;
   const detail = stackSessions ?? groupSessions;
   function openGroup(next?: number) {
+    setCaseId(undefined);
     setHighlighted(undefined);
     setStackId(undefined);
     setGroup(next);
   }
   function changeFilter(next?: MapStatus) {
+    setCaseId(undefined);
     setHighlighted(undefined);
     setStackId(undefined);
     if (next && !groupSessions?.some((session) => session.tone === next))
@@ -216,8 +182,8 @@ export function PopulationMap({
         <h2 id={large ? undefined : "population-title"}>Session similarity</h2>
         <p>
           {projection === "2D"
-            ? "Each dot is a session. Nearby dots suggest similar tapping, typing or swiping patterns."
-            : "Select a numbered group to explore its sessions in three dimensions."}
+            ? "Each dot represents a transfer session. UMAP places sessions with similar tapping, typing or swiping patterns near one another."
+            : "UMAP arranges transfer sessions by how people tap, type and swipe. The surface shows where similar sessions gather."}
         </p>
       </div>
       <div className="population-tools">
@@ -226,18 +192,19 @@ export function PopulationMap({
           role="group"
           aria-label="Map projection"
         >
-          {(["2D", "3D"] as const).map((mode) => (
+          {(["2D", "Surface"] as const).map((mode) => (
             <button
               type="button"
               key={mode}
               aria-pressed={projection === mode}
               onClick={() => {
                 setProjection(mode);
+                setCaseId(undefined);
                 setStackId(undefined);
                 setHighlighted(undefined);
               }}
             >
-              {mode === "2D" ? "2D map" : "3D view"}
+              {mode === "2D" ? "2D map" : "Density surface"}
             </button>
           ))}
         </div>
@@ -296,6 +263,27 @@ export function PopulationMap({
                 {sessionCount((groupSessions ?? visible).length)}
               </span>
             </span>
+            {!!rings.length && (
+              <button
+                type="button"
+                className="map-case-trigger"
+                aria-pressed={!!caseRing}
+                onClick={() => {
+                  if (caseRing) setCaseId(undefined);
+                  else
+                    focusCase(
+                      (
+                        rings.find((r) =>
+                          sessions.some((s) => s.id === r.evidence_session_id),
+                        ) ?? rings[0]
+                      ).evidence_session_id,
+                    );
+                }}
+              >
+                <ScanLine size={15} />
+                {caseRing ? "Clear case focus" : "Show linked-account case"}
+              </button>
+            )}
           </div>
           {projection === "2D" ? (
             <SimilarityPlot
@@ -306,7 +294,8 @@ export function PopulationMap({
                   ? sessions
                   : sessions.filter((s) => s.cluster_id === group)
               }
-              highlighted={highlighted}
+              evidenceId={caseSession?.id}
+              highlighted={caseRing ? undefined : highlighted}
               selected={selected}
               onHighlight={setHighlighted}
               onGroup={openGroup}
@@ -316,16 +305,9 @@ export function PopulationMap({
               }}
             />
           ) : (
-            <PopulationScene
-              key={overview ? "overview" : group}
-              stacks={markers}
-              overview={overview}
-              selected={selected}
-              onActivate={(marker) => {
-                if (overview) openGroup(Number(marker.id));
-                else if (marker.sessions.length > 1) setStackId(marker.id);
-                else inspect(marker.sessions[0]);
-              }}
+            <DensitySurface
+              points={groupSessions ?? visible}
+              domain={sessions}
             />
           )}
           <div
@@ -367,116 +349,208 @@ export function PopulationMap({
           className="population-browser"
           aria-label="Behavior groups and sessions"
         >
-          <div className="population-browser-head">
-            {stackSessions && (
-              <button
-                type="button"
-                className="population-back"
-                onClick={() => openGroup(group)}
-              >
-                <ArrowLeft size={14} aria-hidden="true" /> {groupLabel(group!)}
-              </button>
-            )}
-            <h3>
-              {stackSessions
-                ? "Overlapping sessions"
-                : groupSessions
-                  ? groupLabel(group!)
-                  : "Groups"}
-            </h3>
-            <p aria-live="polite">
-              {detail
-                ? sessionCount(detail.length)
-                : groupRows.length
-                  ? "Bars show the status mix."
-                  : "No sessions match this filter."}
-            </p>
-            {group !== undefined && group >= 0 && ringGroups.has(group) && (
-              <a
-                className="population-back"
-                href="#suspected-mule-rings"
-                onClick={() => setExpanded(false)}
-              >
-                Suspected mule ring{" "}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </a>
-            )}
-          </div>
-          {detail ? (
-            <ul className="population-list">
-              {detail.map((session) => (
-                <li key={session.id}>
-                  <button type="button" onClick={() => inspect(session)}>
-                    <i
-                      className="population-status"
-                      data-tone={session.tone}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      <strong>{session.description ?? session.label}</strong>
-                      {session.description && <small>{session.label}</small>}
-                      <small>{session.session_id ?? session.id}</small>
-                      <small
-                        className="population-row-tone"
-                        data-tone={session.tone}
+          {caseRing ? (
+            <div className="map-case-inspector">
+              <span className="map-case-kicker">INVESTIGATION LEAD</span>
+              <h3>Cross-account match</h3>
+              {rings.length > 1 && (
+                <label>
+                  Evidence session
+                  <select
+                    aria-label="Choose linked-account case"
+                    value={caseRing.evidence_session_id}
+                    onChange={(e) => focusCase(e.target.value)}
+                  >
+                    {rings.map((r) => (
+                      <option
+                        key={r.evidence_session_id}
+                        value={r.evidence_session_id}
                       >
-                        {session.status === "BANNED" ? "Banned" : session.tone}
-                        {session.synthetic ? " · Seed" : ""}
-                      </small>
-                    </span>
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
+                        {r.evidence_session_id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="map-case-score">
+                <strong>{caseRing.match_confidence.toFixed(3)}</strong>
+                <span>Cosine similarity</span>
+              </div>
+              <p>
+                {caseRing.accounts.length} linked accounts in the saved identity
+                match. Map proximity alone does not establish a link.
+              </p>
+              <ul aria-label="Accounts linked by the identity match">
+                {caseRing.accounts.map((a) => (
+                  <li key={a.account_id}>{a.account_id}</li>
+                ))}
+              </ul>
+              <small>
+                {!caseSession
+                  ? "Evidence position not on this page."
+                  : sessions.some(
+                        (s) =>
+                          s.id !== caseId &&
+                          s.x === caseSession.x &&
+                          s.y === caseSession.y,
+                      )
+                    ? "The marker shares coordinates with other sessions; only the evidence session is highlighted."
+                    : "The marker identifies the evidence session, not its entire group."}
+              </small>
+              {caseEvent && (
+                <Button
+                  className="map-case-open"
+                  onClick={() =>
+                    inspect(
+                      caseSession ?? {
+                        session_id: caseEvent.session_id,
+                        account_id: caseEvent.account_id,
+                        operator_id: caseRing.operator_id,
+                        status:
+                          caseEvent.map_point?.status ?? caseEvent.decision,
+                      },
+                    )
+                  }
+                >
+                  Open evidence <ArrowUpRight size={15} />
+                </Button>
+              )}
+              {!caseEvent && (
+                <a
+                  className="population-back"
+                  href="#suspected-mule-rings"
+                  onClick={() => setExpanded(false)}
+                >
+                  View saved ring record <ArrowUpRight size={15} />
+                </a>
+              )}
+            </div>
           ) : (
-            <ul className="population-list population-groups">
-              {groupRows.map(([id, members]) => (
-                <li key={id}>
+            <>
+              <div className="population-browser-head">
+                {stackSessions && (
                   <button
                     type="button"
-                    onClick={() => openGroup(id)}
-                    data-highlighted={highlighted === id}
-                    onMouseEnter={() => setHighlighted(id)}
-                    onMouseLeave={() => setHighlighted(undefined)}
-                    onFocus={() => setHighlighted(id)}
-                    onBlur={() => setHighlighted(undefined)}
+                    className="population-back"
+                    onClick={() => openGroup(group)}
                   >
-                    <span>
-                      <strong>{groupLabel(id)}</strong>
-                      {id >= 0 && ringGroups.has(id) && (
-                        <small aria-hidden="true">Suspected mule ring</small>
-                      )}
-                    </span>
-                    <span className="population-composition" aria-hidden="true">
-                      {statuses.map((tone) => {
-                        const count = members.filter(
-                          (s) => s.tone === tone,
-                        ).length;
-                        return (
-                          count > 0 && (
-                            <i
-                              key={tone}
-                              data-tone={tone}
-                              style={{ flexGrow: count }}
-                              title={tone + " · " + count}
-                            />
-                          )
-                        );
-                      })}
-                    </span>
-                    <span className="population-group-size">
-                      {members.length}
-                      <span className="sr-only">
-                        {" "}
-                        {members.length === 1 ? "session" : "sessions"}
-                      </span>
-                    </span>
-                    <ChevronRight size={14} aria-hidden="true" />
+                    <ArrowLeft size={14} aria-hidden="true" />{" "}
+                    {groupLabel(group!)}
                   </button>
-                </li>
-              ))}
-            </ul>
+                )}
+                <h3>
+                  {stackSessions
+                    ? "Overlapping sessions"
+                    : groupSessions
+                      ? groupLabel(group!)
+                      : "Groups"}
+                </h3>
+                <p aria-live="polite">
+                  {detail
+                    ? sessionCount(detail.length)
+                    : groupRows.length
+                      ? "Bars show the status mix."
+                      : "No sessions match this filter."}
+                </p>
+                {group !== undefined && group >= 0 && ringGroups.has(group) && (
+                  <a
+                    className="population-back"
+                    href="#suspected-mule-rings"
+                    onClick={() => setExpanded(false)}
+                  >
+                    Suspected mule ring{" "}
+                    <ArrowUpRight size={14} aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+              {detail ? (
+                <ul className="population-list">
+                  {detail.map((session) => (
+                    <li key={session.id}>
+                      <button type="button" onClick={() => inspect(session)}>
+                        <i
+                          className="population-status"
+                          data-tone={session.tone}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong>
+                            {session.description ?? session.label}
+                          </strong>
+                          {session.description && (
+                            <small>{session.label}</small>
+                          )}
+                          <small>{session.session_id ?? session.id}</small>
+                          <small
+                            className="population-row-tone"
+                            data-tone={session.tone}
+                          >
+                            {session.status === "BANNED"
+                              ? "Banned"
+                              : session.tone}
+                            {session.synthetic ? " · Seed" : ""}
+                          </small>
+                        </span>
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <ul className="population-list population-groups">
+                  {groupRows.map(([id, members]) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        onClick={() => openGroup(id)}
+                        data-highlighted={highlighted === id}
+                        onMouseEnter={() => setHighlighted(id)}
+                        onMouseLeave={() => setHighlighted(undefined)}
+                        onFocus={() => setHighlighted(id)}
+                        onBlur={() => setHighlighted(undefined)}
+                      >
+                        <span>
+                          <strong>{groupLabel(id)}</strong>
+                          {id >= 0 && ringGroups.has(id) && (
+                            <small aria-hidden="true">
+                              Suspected mule ring
+                            </small>
+                          )}
+                        </span>
+                        <span
+                          className="population-composition"
+                          aria-hidden="true"
+                        >
+                          {statuses.map((tone) => {
+                            const count = members.filter(
+                              (s) => s.tone === tone,
+                            ).length;
+                            return (
+                              count > 0 && (
+                                <i
+                                  key={tone}
+                                  data-tone={tone}
+                                  style={{ flexGrow: count }}
+                                  title={tone + " · " + count}
+                                />
+                              )
+                            );
+                          })}
+                        </span>
+                        <span className="population-group-size">
+                          {members.length}
+                          <span className="sr-only">
+                            {" "}
+                            {members.length === 1 ? "session" : "sessions"}
+                          </span>
+                        </span>
+                        <ChevronRight size={14} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </aside>
       </div>
@@ -490,10 +564,18 @@ export function PopulationMap({
             have unverified status.
           </p>
           <p>
-            The 2D map uses UMAP. The 3D view uses a separate PCA projection,
-            with numbered markers at the average position of each group.
-            Sessions without 3D coordinates and ungrouped sessions remain in the
-            list.
+            UMAP (Uniform Manifold Approximation and Projection) turns each
+            session’s behavioral profile into a point on a flat map. Neither
+            direction measures a single behavior: moving right does not mean
+            faster typing, for example. Nearby points suggest similar profiles,
+            not necessarily the same person.
+          </p>
+          <p>
+            The surface uses those same points. Each session adds a small bump;
+            overlapping bumps form peaks, while valleys have fewer sessions
+            nearby. Contours connect places with equal density. Heights are
+            scaled to the highest peak on the current page after filtering, so
+            they are not absolute counts or fraud scores.
           </p>
         </details>
         {(preview || synthetic > 0) && (
