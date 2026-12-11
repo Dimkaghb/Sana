@@ -188,6 +188,18 @@ class ContractTests(unittest.TestCase):
             bundle[letter][key] = value
             self.assertTrue(validate_bundle(bundle))
 
+    def test_new_dashboard_receipt_matches_both_contracts_and_old_events_remain_valid(self):
+        for key, value in (("amount_kzt", 1), ("reference_code", "OTHER"), ("is_new_recipient", not self.normal["A"]["transfer_context"]["is_new_recipient"])):
+            with self.subTest(key=key):
+                bundle = deepcopy(self.normal)
+                bundle["C"]["transfer"][key] = value
+                self.assertTrue(validate_bundle(bundle))
+        event = self.payload("C")
+        event["transfer"]["recipient_digits"] = "forbidden"
+        self.invalid("C", event)
+        del event["transfer"]
+        self.assertFalse(validate_payload("C", event, self.checks))
+
     def test_cross_contract_map_and_operator_mismatches(self):
         for key, value in (("x", 999), ("cluster_id", 999), ("operator_id", "wrong")):
             bundle = deepcopy(self.normal)

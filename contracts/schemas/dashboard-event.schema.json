@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:sana-shield:contract:C:1.5.0",
+  "$id": "urn:sana-shield:contract:C:1.6.0",
   "title": "DashboardRealtimeEvent",
   "type": "object",
   "description": "Contract C: backend -> dashboard. A completed session snapshot, not continuous telemetry.",
@@ -8,6 +8,16 @@
     "type": {
       "const": "SESSION_SCORED",
       "type": "string"
+    },
+    "transfer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference_code", "amount_kzt", "is_new_recipient"],
+      "properties": {
+        "reference_code": {"type": "string", "minLength": 1, "maxLength": 128},
+        "amount_kzt": {"type": "number", "minimum": 0},
+        "is_new_recipient": {"type": "boolean"}
+      }
     },
     "timestamp": {
       "type": "string",

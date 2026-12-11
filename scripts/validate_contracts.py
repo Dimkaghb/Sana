@@ -121,6 +121,13 @@ def validate_bundle(bundle):
         errors.append("account_id must agree across A and C")
     if "C" in bundle and "D" in bundle and bundle["C"]["decision"] != bundle["D"]["ui_mode"]:
         errors.append("C decision must equal D ui_mode")
+    transfer = bundle.get("C", {}).get("transfer")
+    if transfer is not None:
+        if "D" in bundle and transfer["reference_code"] != bundle["D"]["reference_code"]:
+            errors.append("C and D receipt references must agree")
+        if "A" in bundle and any(transfer[k] != bundle["A"]["transfer_context"][k]
+                                 for k in ("amount_kzt", "is_new_recipient")):
+            errors.append("C transfer details must match A transfer_context")
     if "B" in bundle and "C" in bundle:
         b, c = bundle["B"], bundle["C"]
         if c["map_point"] is None:

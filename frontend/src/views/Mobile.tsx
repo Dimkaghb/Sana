@@ -87,6 +87,12 @@ export function Mobile({ alias }: { alias?: string }) {
         </div>
         {logoutError && <p role="alert">Не удалось выйти.</p>}
         {preview && (
+          <p className="phone-note">
+            Это статичный пример. Для передачи действий в кабинет аналитика{" "}
+            <a href="/mobile">откройте подключённый перевод</a>.
+          </p>
+        )}
+        {preview && (
           <Label className="profile scenario-picker">
             <span>Демо-сценарий</span>
             <NativeSelect

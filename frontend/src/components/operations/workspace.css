@@ -430,3 +430,5 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.receipt-meta { display: block; font-size: .75rem; line-height: 1.4; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

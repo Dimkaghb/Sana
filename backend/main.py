@@ -439,8 +439,10 @@ def create_app(settings=None, transport=None):
                         "STEP_UP_LIVENESS": "WARNING",
                     }[outcome],
                 )
+            reference = "BCC-" + secrets.token_hex(5).upper()
             event = {
                 "type": "SESSION_SCORED",
+                "transfer": {"reference_code": reference, **telemetry["transfer_context"]},
                 "timestamp": timestamp,
                 "session_id": session,
                 "account_id": telemetry["account_id"],
@@ -459,7 +461,7 @@ def create_app(settings=None, transport=None):
                 "ui_mode": outcome,
                 "display_title": title,
                 "display_subtitle": subtitle,
-                "reference_code": "BCC-" + secrets.token_hex(5).upper(),
+                "reference_code": reference,
                 "guardian_notified": False,
             }
             if validate_payload("C", event, state.checks) or validate_payload(

@@ -87,25 +87,62 @@ function useFeed(
       return;
     }
     const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>,
-      reconcile: ReturnType<typeof setTimeout>,
-      socket: WebSocket | undefined,
-      generation = 0;
+    let retry: ReturnType<typeof setTimeout>,
+      refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let socket: WebSocket | undefined,
+      loading = false,
+      dirty = false,
+      failed = false;
+    // A response may have been sampled before a socket event. Keep only the
+    // arrivals during that request, not an unbounded history of past cases.
+    const arrivals = new Map<string, DashboardEvent>();
+    const limit = 200;
+    function schedule() {
+      if (refreshTimer !== undefined || controller.signal.aborted) return;
+      refreshTimer = setTimeout(() => {
+        refreshTimer = undefined;
+        void load();
+      }, 100);
+    }
     async function load() {
-      const id = ++generation;
+      if (loading) {
+        dirty = true;
+        return;
+      }
+      loading = true;
+      arrivals.clear();
       try {
         const params = new URLSearchParams({ include_map: String(map) });
         if (map) params.set("map_page", cursor);
         if (account) params.set("account", account);
         const response = await fetch("/api/v1/dashboard/init?" + params, {
           signal: controller.signal,
+          cache: "no-store",
         });
         if (!response.ok) throw Error();
         const next: DashboardData = await response.json();
         if (!Array.isArray(next.events) || !next.kpis) throw Error();
-        if (id === generation && !controller.signal.aborted) setData(next);
+        if (controller.signal.aborted) return;
+        const stored = new Set(next.events.map((e) => e.session_id));
+        const missing = [...arrivals.values()]
+          .reverse()
+          .filter((e) => !stored.has(e.session_id));
+        setData({
+          ...next,
+          events: [...missing, ...next.events].slice(0, limit),
+        });
+        failed = false;
+        if (socket?.readyState === WebSocket.OPEN) setStatus("Connected");
       } catch {
+        failed = true;
         if (!controller.signal.aborted) setStatus("Service unavailable");
+      } finally {
+        loading = false;
+        arrivals.clear();
+        if (dirty) {
+          dirty = false;
+          schedule();
+        }
       }
     }
     function connect(attempt = 0) {
@@ -116,56 +153,69 @@ function useFeed(
           "/ws/dashboard",
       );
       socket.onopen = () => {
-        setStatus("Connected");
         attempt = 0;
+        setStatus("Connected");
         void load();
       };
       socket.onmessage = ({ data: raw }) => {
         try {
-          const update = JSON.parse(raw);
+          const event = JSON.parse(raw);
           if (
-            update.type === "SESSION_SCORED" &&
-            (!account || update.account_id === account)
+            event.type === "SESSION_SCORED" &&
+            (!account || event.account_id === account)
           ) {
-            ++generation;
-            setData(
-              (previous) =>
-                previous && {
-                  ...previous,
-                  events: [
-                    update,
-                    ...previous.events.filter(
-                      (e) => e.session_id !== update.session_id,
-                    ),
-                  ].slice(0, 100),
-                },
+            if (loading) {
+              arrivals.set(event.session_id, event);
+              if (arrivals.size > limit)
+                arrivals.delete(arrivals.keys().next().value!);
+            }
+            setData((prev) =>
+              !prev ||
+              prev.events.some((e) => e.session_id === event.session_id)
+                ? prev
+                : {
+                    ...prev,
+                    events: [event, ...prev.events].slice(0, limit),
+                  },
             );
           }
-          clearTimeout(reconcile);
-          reconcile = setTimeout(() => void load(), 100);
+          // Recover totals, identity details and active phones from the server.
+          schedule();
         } catch {
           setStatus("Invalid update");
         }
       };
       socket.onclose = () => {
-        if (!controller.signal.aborted) {
-          setStatus("Reconnecting");
-          timer = setTimeout(
-            () => connect(attempt + 1),
-            Math.min(12000, 800 * 2 ** attempt),
-          );
-        }
+        if (controller.signal.aborted) return;
+        setStatus("Reconnecting");
+        retry = setTimeout(
+          () => connect(attempt + 1),
+          Math.min(12000, 800 * 2 ** attempt),
+        );
       };
     }
     setData(undefined);
-    void load();
+    setStatus("Connecting");
     connect();
+    void load();
+    // The queue remains usable even when the proxy temporarily loses WebSockets.
+    function resume() {
+      if (document.visibilityState === "visible") schedule();
+    }
+    document.addEventListener("visibilitychange", resume, {
+      signal: controller.signal,
+    });
+    window.addEventListener("online", schedule, { signal: controller.signal });
+    const recovery = setInterval(() => {
+      if (failed || socket?.readyState !== WebSocket.OPEN) void load();
+    }, 3000);
     return () => {
       controller.abort();
-      clearTimeout(timer);
-      clearTimeout(reconcile);
+      clearInterval(recovery);
+      clearTimeout(retry);
+      clearTimeout(refreshTimer);
       if (socket) {
-        socket.onclose = null;
+        socket.onopen = socket.onmessage = socket.onclose = null;
         socket.close();
       }
     };
@@ -222,9 +272,10 @@ export function Dashboard({ alias }: { alias?: string }) {
   const scoped = events.filter(
     (e) => !accountFilter || e.account_id === accountFilter,
   );
-  const visible = scoped
-    .filter((e) => range === "all" || e.decision === range)
-    .sort((a, b) => priority[a.decision] - priority[b.decision]);
+  const visible = scoped.filter((e) => range === "all" || e.decision === range);
+  // Live service order is newest first. Keep the curated order in the static preview.
+  if (preview)
+    visible.sort((a, b) => priority[a.decision] - priority[b.decision]);
   const caseIndex = Math.max(
     0,
     visible.findIndex((e) => e.session_id === selected),
@@ -461,7 +512,9 @@ export function Dashboard({ alias }: { alias?: string }) {
             </h1>
             <p className="op-intro">
               {view === "queue"
-                ? "Review transfer decisions and the evidence behind each one."
+                ? preview
+                  ? "Prerecorded examples. Phone actions do not update this preview."
+                  : "Confirmed phone transfers appear here automatically, newest first."
                 : view === "map"
                   ? "Explore similar sessions and review linked accounts."
                   : view === "signals"
@@ -470,6 +523,11 @@ export function Dashboard({ alias }: { alias?: string }) {
             </p>
           </div>
           <div className="op-actions">
+            {preview && (
+              <Button asChild variant="outline">
+                <a href="/dashboard">Open live dashboard</a>
+              </Button>
+            )}
             <Label className="source">
               <Layers3 size={15} />
               <NativeSelect
@@ -514,6 +572,14 @@ export function Dashboard({ alias }: { alias?: string }) {
               onFilter={setRange}
             />
           </div>
+        )}
+        {view === "queue" && !preview && (
+          <TelemetryXRay
+            active={active}
+            events={events}
+            preview={false}
+            liveOnly
+          />
         )}
         {view === "signals" && (
           <TelemetryXRay active={active} events={events} preview={preview} />
@@ -579,6 +645,14 @@ export function Dashboard({ alias }: { alias?: string }) {
                 <header className="panel-head">
                   <div>
                     <h2>Transfer queue</h2>
+                    {!preview && selected && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => setSelected(undefined)}
+                      >
+                        Follow latest
+                      </Button>
+                    )}
                     {accountFilter && (
                       <Button
                         onClick={() => {
@@ -627,7 +701,15 @@ export function Dashboard({ alias }: { alias?: string }) {
                             current?.session_id === e.session_id ? "chosen" : ""
                           }
                         >
-                          <TableCell>{time(e.timestamp)}</TableCell>
+                          <TableCell>
+                            {time(e.timestamp)}
+                            {e.transfer && (
+                              <small className="receipt-meta">
+                                {money(e.transfer.amount_kzt)} ₸<br />
+                                {e.transfer.reference_code}
+                              </small>
+                            )}
+                          </TableCell>
                           <TableCell>
                             <Button
                               variant="ghost"

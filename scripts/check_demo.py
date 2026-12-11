@@ -28,7 +28,7 @@ def fixture_app():
 
 
 @asynccontextmanager
-async def server(directory, *, mode="mock", ml_url="http://127.0.0.1:8001", ml_token=""):
+async def server(directory, *, mode="mock", ml_url="http://127.0.0.1:8001", ml_token="", authenticated_ui=False):
     # Hand the bound socket directly to Uvicorn, keeping the port reserved.
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -44,8 +44,9 @@ async def server(directory, *, mode="mock", ml_url="http://127.0.0.1:8001", ml_t
                     "SANA_HOLD_THRESHOLD", "SANA_HANDOFF_AMOUNT", "SANA_RING_CONFIDENCE",
                     "SANA_CALIBRATION_DIR"):
             env.pop(key, None)
+        app = "scripts.stage:local_app" if authenticated_ui else "scripts.check_demo:fixture_app"
         child = subprocess.Popen(
-            [sys.executable, "-m", "uvicorn", "scripts.check_demo:fixture_app", "--factory", "--fd", str(listener.fileno()),
+            [sys.executable, "-m", "uvicorn", app, "--factory", "--fd", str(listener.fileno()),
              "--log-level", "warning", "--no-access-log"],
             pass_fds=(listener.fileno(),), env=env, cwd=ROOT,
         )

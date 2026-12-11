@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { PauseReplay } from "./operations/PauseReplay";
-import type { DashboardEvent, DecisionEvidence } from "../types";
+import { money, type DashboardEvent, type DecisionEvidence } from "../types";
 
 const headings = {
   SUCCESS: "Why this transfer was approved",
@@ -74,6 +74,15 @@ export function DecisionExplanation({
         {explanation && <small>Policy {explanation.policy_version}</small>}
       </div>
       {!compact && <h4>{headings[event.decision]}</h4>}
+      {event.transfer && (
+        <p className="receipt-meta">
+          {event.transfer.reference_code} · {money(event.transfer.amount_kzt)} ₸
+          ·{" "}
+          {event.transfer.is_new_recipient
+            ? "New recipient"
+            : "Known recipient"}
+        </p>
+      )}
       {(preview || mockIdentity) && (
         <p className="decision-source">
           {preview ? "Synthetic scenario" : "Simulated identity evidence"}

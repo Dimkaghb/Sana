@@ -1,5 +1,6 @@
 {
   "type": "SESSION_SCORED",
+  "transfer": {"reference_code": "DEMO-RING", "amount_kzt": 450000, "is_new_recipient": true},
   "timestamp": "2026-11-26T14:22:01Z",
   "session_id": "sess_fixture_ring",
   "account_id": "acc_student_101",

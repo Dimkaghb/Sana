@@ -130,6 +130,8 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual(event["decision"], outcome)
                 self.assertEqual(response["ui_mode"], outcome)
                 self.assertEqual(event["session_id"], response["session_id"])
+                self.assertEqual(event["transfer"], {"reference_code": response["reference_code"],
+                                                     **payload["transfer_context"]})
                 self.assertEqual(c.get(INIT).json()["events"][0], event)
                 basis = event["decision_explanation"]
                 codes = [item["code"] for item in basis["reasons"]]

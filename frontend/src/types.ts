@@ -13,6 +13,11 @@ export interface DashboardEvent {
   account_id: string;
   account_label: string;
   decision: Decision["ui_mode"];
+  transfer?: {
+    reference_code: string;
+    amount_kzt: number;
+    is_new_recipient: boolean;
+  };
   decision_explanation?: {
     policy_version: string;
     reasons: {

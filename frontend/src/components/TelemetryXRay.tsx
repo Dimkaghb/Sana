@@ -297,10 +297,12 @@ export function TelemetryXRay({
   active,
   events,
   preview,
+  liveOnly = false,
 }: {
   active: string[];
   events: DashboardEvent[];
   preview: boolean;
+  liveOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState("");
@@ -308,14 +310,17 @@ export function TelemetryXRay({
   const [generation, setGeneration] = useState(0);
   const first = active[0];
   useEffect(() => {
-    if (open && first) setSession((current) => current || first);
-  }, [open, first]);
+    if (open && first)
+      setSession((current) => (active.includes(current) ? current : first));
+  }, [open, first, active]);
   const options =
     session && !active.includes(session) ? [session, ...active] : active;
   return (
     <section className="panel xray-panel" aria-label="Telemetry X-Ray">
       <header className="panel-head">
-        <h2>Telemetry X-Ray</h2>
+        <h2>
+          {liveOnly ? `Connected phones · ${active.length}` : "Telemetry X-Ray"}
+        </h2>
         <Button
           variant="outline"
           aria-expanded={open}
@@ -326,6 +331,12 @@ export function TelemetryXRay({
       </header>
       {open && (
         <div className="xray-body">
+          {liveOnly && (
+            <p>
+              Live timing and movements only: the phone must opt in before
+              starting this transfer. No entered digits are shared.
+            </p>
+          )}
           <div className="xray-controls">
             {!preview && (
               <NativeSelect
@@ -348,26 +359,30 @@ export function TelemetryXRay({
                 ))}
               </NativeSelect>
             )}
-            <Button
-              variant="outline"
-              aria-pressed={replay === "normal"}
-              onClick={() => {
-                setReplay("normal");
-                setGeneration((n) => n + 1);
-              }}
-            >
-              Replay handheld fixture
-            </Button>
-            <Button
-              variant="outline"
-              aria-pressed={replay === "synthetic_touch"}
-              onClick={() => {
-                setReplay("synthetic_touch");
-                setGeneration((n) => n + 1);
-              }}
-            >
-              Replay synthetic-touch fixture
-            </Button>
+            {!liveOnly && (
+              <>
+                <Button
+                  variant="outline"
+                  aria-pressed={replay === "normal"}
+                  onClick={() => {
+                    setReplay("normal");
+                    setGeneration((n) => n + 1);
+                  }}
+                >
+                  Replay handheld fixture
+                </Button>
+                <Button
+                  variant="outline"
+                  aria-pressed={replay === "synthetic_touch"}
+                  onClick={() => {
+                    setReplay("synthetic_touch");
+                    setGeneration((n) => n + 1);
+                  }}
+                >
+                  Replay synthetic-touch fixture
+                </Button>
+              </>
+            )}
           </div>
           {replay || (session && !preview) ? (
             <Charts

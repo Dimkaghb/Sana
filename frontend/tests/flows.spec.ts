@@ -966,3 +966,59 @@ test("density terrain uses filtered sessions, rotates, resets and opens on a nar
   await expect(page.getByRole('dialog').getByRole('img',{name:/Relative session density/})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test("live queue retains a push across an older snapshot and follows the newest receipt", async ({
+  page,
+}) => {
+  const held = fixture("dictation/dashboard-event.json") as DashboardEvent;
+  const newer = fixture("normal/dashboard-event.json") as DashboardEvent;
+  let release!: () => void,
+    next!: () => void,
+    send!: (event: DashboardEvent) => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  const started = new Promise<void>((r) => {
+    next = r;
+  });
+  let stored = [held];
+  await page.route("**/api/v1/dashboard/init*", async (route) => {
+    const snapshot = [...stored];
+    next();
+    await gate;
+    await route.fulfill({
+      json: {
+        events: snapshot,
+        ml_mode: "mock",
+        active_sessions: [],
+        population_map: null,
+        kpis: {
+          sessions: snapshot.length,
+          held_amount_kzt: 450000,
+          ring_count: 0,
+          average_inference_ms: null,
+        },
+      },
+    });
+  });
+  await page.routeWebSocket("**/ws/dashboard", (ws) => {
+    send = (e) => ws.send(JSON.stringify(e));
+  });
+  await page.goto("/dashboard");
+  await started;
+  await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+  stored = [newer, held];
+  send(newer);
+  release();
+  const rows = page.locator(".ledger tbody tr");
+  await expect(rows.first()).toContainText(newer.transfer!.reference_code);
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).getByRole("button").first().click();
+  send(newer);
+  const evidence = page.getByRole("region", {
+    name: "Selected transfer evidence",
+  });
+  await expect(evidence).toContainText(held.transfer!.reference_code);
+  await page.getByRole("button", { name: "Follow latest" }).click();
+  await expect(evidence).toContainText(newer.transfer!.reference_code);
+});

@@ -26,6 +26,12 @@ For phone development, configure `SANA_TLS_KEY` and `SANA_TLS_CERT` on the Vite 
 
 The UI uses locally owned shadcn/ui New York primitives in `src/components/ui` with the upstream MIT license. Theme preferences are saved separately for the mobile and analyst workspaces.
 
+### Two-device transfer review
+
+Use `/mobile` and `/dashboard` at **the same backend origin**, with separate mobile and analyst logins. The `?mode=fixtures` pages are offline illustrations, not a synchronized feed. On the dashboard, open **Connected phones → Show live signals**. Before activating protection, opt in on the phone to see timing and gestures before submission. No recipient digits are mirrored. Confirm a transfer to see its reference, amount and decision in the newest queue row, even if live signals were not shared. Manually selecting a case pins its evidence; **Follow latest** resumes following incoming transfers. The dashboard reconciles from SQLite after reconnecting.
+
+For physical phones use the [trusted HTTPS rehearsal](../docs/OFFLINE_REHEARSAL.md#phone-connection). For an isolated regression with the built UI, run `backend/.venv/bin/python -m scripts.check_phone_sync` from the root. No other server or ML model is required for that check.
+
 ### Analyst dashboard design sources
 
 The workspace uses a local adaptation of the free [BoardUI Stat Cards](https://www.boardui.com/components/stat-cards) footer variant ([public registry source](https://www.boardui.com/r/stat-cards.json)). The inset caption describes the real KPI; no template sales figures or trend deltas are used. Read-only digit strips adapt [Bencho's Rolling counter](https://github.com/cabralorenzo/bencho/tree/main/blocks/rolling-counter), with the formatted number exposed to assistive technology and reduced motion respected. Both MIT notices are under `src/components/operations/`. The layout is SANA's own; it does not require the Pro template, a runtime registry, or an external asset host.

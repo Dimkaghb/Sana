@@ -4,6 +4,16 @@ Prepare the laptop on a network with internet access. Install the locked fronten
 
 ## Phone connection
 
+**Quick start (fresh authenticated rehearsal).** Build the app with `npm --prefix frontend run build`. Both devices must reach the laptop on the same private network. With a certificate for the laptop’s LAN IP trusted by both browsers, run the following, substituting your own address and files:
+
+```sh
+backend/.venv/bin/python -m scripts.rehearse --mode mock --port 8443 \
+  --lan-ip 192.168.1.15 --cert /path/to/stage-cert.pem --key /path/to/stage-key.pem \
+  --ca /path/to/public-root-ca.pem
+```
+
+The command prepares separate mobile and analyst logins in a fresh local SQLite database and prints the credentials **file path** (never share that whole file). Only the web/backend service binds the selected interface. `mock` selects simulated identity, not prerecorded transfers. Use `--mode live` with the installed ML environment for real model scoring. Open the printed `/mobile` URL on the phone and `/dashboard` on the laptop, **without `?mode=fixtures`**. Use **Show live signals** on the dashboard and opt in before activation on the phone; slide to confirm and match the resulting reference on both screens. A missing sensor is not an error. For an existing preconfigured database instead of a fresh rehearsal, use the manual steps below.
+
 1. Select a private LAN or hotspot on which the laptop and both phones can communicate. Reserve the laptop address, for example `192.168.1.15`.
 2. Issue a server certificate with the selected IP or local DNS name in its subject alternative names. A local CA tool such as mkcert can issue the certificate before the rehearsal. Keep the CA private key and the server key on the laptop. Install only the **public CA certificate** on the demo phones and enable trust. Store certificates outside the repository.
 3. Start the private ML process on loopback port 8001. In the backend environment select `ML_MODE=live` and set the server-to-server ML token, analyst token, and account-specific Guardian tokens as described in the backend README. For a fixture rehearsal choose `ML_MODE=mock` explicitly.

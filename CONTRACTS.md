@@ -1,6 +1,6 @@
 # Shared data contracts
 
-**Contract C version 1.5.0 and Contract D version 1.3.0. Contracts A and B retain their existing schemas.** Source: PRD section 3 (pages 2-4), with Person Two behavior on pages 6-7. Field names and nesting are preserved. Schemas preserve the PRD example shapes and document the runtime extensions below.
+**Contract C version 1.6.0 and Contract D version 1.3.0. Contracts A and B retain their existing schemas.** Source: PRD section 3 (pages 2-4), with Person Two behavior on pages 6-7. Field names and nesting are preserved. Schemas preserve the PRD example shapes and document the runtime extensions below.
 
 Do not silently alter fields. Update schemas, this document, affected fixtures, and consumers together. Sample values are examples, not fixed constants unless explicitly stated (128 dimensions, event type, and decision modes).
 
@@ -65,6 +65,8 @@ The sample-rate zero sentinel, precise offset normalization, fractional timestam
 - Severity/status strings remain open because the PRD does not define complete enums. Fixtures use `CRITICAL` severity and `NORMAL`/`CRITICAL` map statuses.
 - `recoil_waveform.t_ms` is relative to the selected tap and can be negative; `az_delta` is baseline-relative m/s^2. Fixtures round waveform amplitudes to six decimal places. Compare within half of the final decimal unit plus floating-point evaluation error. If UI displays g, convert explicitly.
 - C's map coordinates/cluster/operator match B when B is present.
+
+Contract C 1.6 adds optional `transfer: {reference_code, amount_kzt, is_new_recipient}`. New scored events include the same server-generated reference as the mobile receipt (D) and the exact admitted transfer context (A). This is one persisted decision, not a client prediction. Historical 1.5 events without the field remain readable; never invent a reference or infer an amount for them. Upgrade strict C receivers before enabling this producer. No new input values, recipient identifiers or pre-submit events are collected. A, B and D are unchanged.
 
 C is a completed-session event, not the streaming protocol for a continuously updating oscilloscope. Do not present an unmeasured inference result or absent sensor score as a numeric zero just to fill this shape.
 
